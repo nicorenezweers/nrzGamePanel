@@ -35,7 +35,7 @@ walkdir = "2"
 nix = { version = "0.30", features = ["signal", "process"] }
 
 # Archive
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tar = "0.4"
 lzma-rs = "0.3"

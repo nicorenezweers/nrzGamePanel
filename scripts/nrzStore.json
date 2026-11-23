@@ -3,7 +3,7 @@
   "app": "nrz-gamepanel",
   "tagPrefix": "umbrel-",
   "package": "package",
-  "releaseNotes": "Allgemeine Fixes und Aufraeumarbeiten an Build und Oberflaeche.",
+  "releaseNotes": "Sicherheits-Updates: zip 9, cookie 0.18.3, url 2.5.9; Rechte beim Entpacken ohne SUID/SGID.",
   "manifest": {
     "name": "nrzGamePanel",
     "tagline": "Minecraft- und Factorio-Server verwalten - in Rust, im Host-Modus",

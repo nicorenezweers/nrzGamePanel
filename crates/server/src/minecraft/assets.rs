@@ -180,7 +180,7 @@ pub async fn h_texture(
 /// Item-Namen aus dem Client-Jar.
 fn item_names(jar: &Path) -> AppResult<Vec<String>> {
     let zip = open_zip(jar)?;
-    let names: Vec<String> = zip.file_names().map(str::to_string).collect();
+    let names: Vec<String> = zip.file_names().filter_map(Result::ok).map(|n| n.into_owned()).collect();
     let pick = |prefix: &str| -> Vec<String> {
         names
             .iter()

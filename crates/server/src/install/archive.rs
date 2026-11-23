@@ -56,7 +56,7 @@ pub fn extract_strip(archive: &Path, dest: &Path) -> AppResult<()> {
             #[cfg(unix)]
             if let Some(mode) = entry.unix_mode() {
                 use std::os::unix::fs::PermissionsExt;
-                let _ = fs::set_permissions(&out, fs::Permissions::from_mode(mode));
+                let _ = fs::set_permissions(&out, fs::Permissions::from_mode(mode & 0o777));
             }
         }
         return Ok(());

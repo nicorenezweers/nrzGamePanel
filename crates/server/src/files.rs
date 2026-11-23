@@ -249,7 +249,7 @@ pub fn extract_archive(archive: &Path, dest: &Path) -> AppResult<()> {
                 #[cfg(unix)]
                 if let Some(mode) = entry.unix_mode() {
                     use std::os::unix::fs::PermissionsExt;
-                    let _ = std::fs::set_permissions(&out, std::fs::Permissions::from_mode(mode));
+                    let _ = std::fs::set_permissions(&out, std::fs::Permissions::from_mode(mode & 0o777));
                 }
             }
         }

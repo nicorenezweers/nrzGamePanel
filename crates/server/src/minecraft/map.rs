@@ -85,8 +85,9 @@ impl McPalette {
         let mut colors = HashMap::new();
         let names: Vec<String> = zip
             .file_names()
+            .filter_map(Result::ok)
             .filter(|n| n.starts_with("assets/minecraft/textures/block/") && n.ends_with(".png"))
-            .map(str::to_string)
+            .map(|n| n.into_owned())
             .collect();
         for n in names {
             let Some(tex) = n.strip_prefix("assets/minecraft/textures/block/").and_then(|s| s.strip_suffix(".png")) else { continue };
