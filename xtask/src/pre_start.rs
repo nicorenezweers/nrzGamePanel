@@ -1,5 +1,6 @@
 // Umbrel-Hook `hooks/pre-start` (läuft auf dem Gerät, dort gibt es nur die Shell).
-// `{RELEASE}` wird beim Paketieren durch den Tag ersetzt.
+// Nur der Platzhalter in `RELEASE="{RELEASE}"` wird beim Paketieren durch den Tag ersetzt;
+// alle anderen Stellen nutzen `${RELEASE}`.
 pub const PRE_START: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
 

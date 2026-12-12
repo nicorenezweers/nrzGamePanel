@@ -2,7 +2,7 @@ manifestVersion: 1
 id: nrz-gamepanel
 category: gaming
 name: nrzGamePanel
-version: "1.2.0"
+version: "1.2.1"
 tagline: "Minecraft- und Factorio-Server verwalten - in Rust, im Host-Modus"
 icon: http://100.78.107.162:8390/nicorenezweers/nrzStore/raw/branch/main/nrz-gamepanel/icon.png
 port: 8700
@@ -57,7 +57,7 @@ description: >-
 
   Beim ersten Oeffnen legst du dein Admin-Konto an.
 releaseNotes: >-
-  MCP: Server anlegen, aendern und loeschen, Dateien von URLs laden (sha256-Pruefung, Entpacken), Dateien loeschen, Host-Infos und Port-Pruefung.
+  MCP: Server anlegen, aendern und loeschen, Dateien von URLs laden (sha256-Pruefung, Entpacken), Dateien loeschen, Host-Infos und Port-Pruefung. Behoben: Update-Hook lud neue Versionen nicht.
 developer: nrz
 website: http://100.78.107.162:8390/nicorenezweers/nrzGamePanel-umbrel
 submitter: nrz

@@ -153,7 +153,7 @@ fn umbrel_release(args: &[String]) -> Result {
         .collect();
     fs::write(&manifest, yml).map_err(|e| e.to_string())?;
     mkdir(&pkg.join("hooks"))?;
-    write_exec(&pkg.join("hooks/pre-start"), &pre_start::PRE_START.replace("{RELEASE}", &tag))?;
+    write_exec(&pkg.join("hooks/pre-start"), &pre_start::PRE_START.replacen("RELEASE=\"{RELEASE}\"", &format!("RELEASE=\"{tag}\""), 1))?;
 
     run(git(wtp).args(["add", "-A"]))?;
     run(git(wtp).args(["commit", "-qm", &format!("nrzGamePanel {version}: Umbrel-Paket"), "-m", &notes]))?;
