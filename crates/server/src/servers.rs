@@ -85,6 +85,11 @@ pub async fn new_rcon(app: &AppState, game: Game) -> RconConfig {
 }
 
 pub async fn create(State(app): State<AppState>, _a: Authed, Json(req): Json<CreateServer>) -> AppResult<Json<ServerSummary>> {
+    Ok(Json(create_server(&app, req).await?))
+}
+
+/// Server anlegen und Installation im Hintergrund starten (Web-API und MCP).
+pub async fn create_server(app: &AppState, req: CreateServer) -> AppResult<ServerSummary> {
     let name = req.name.trim().to_string();
     if name.is_empty() {
         return Err(AppError::bad("Name fehlt"));
@@ -96,7 +101,7 @@ pub async fn create(State(app): State<AppState>, _a: Authed, Json(req): Json<Cre
     tokio::fs::create_dir_all(&base).await?;
     let dir = unique_dir(&base, &slugify(&name));
     tokio::fs::create_dir_all(&dir).await?;
-    let port = if req.port == 0 { free_port(&app, req.game.default_port(), req.game == Game::Factorio).await } else { req.port };
+    let port = if req.port == 0 { free_port(app, req.game.default_port(), req.game == Game::Factorio).await } else { req.port };
     let cfg = ServerConfig {
         id: new_id(6),
         name,
@@ -116,7 +121,7 @@ pub async fn create(State(app): State<AppState>, _a: Authed, Json(req): Json<Cre
         port,
         auto_start: req.auto_start,
         auto_restart: true,
-        rcon: Some(new_rcon(&app, req.game).await),
+        rcon: Some(new_rcon(app, req.game).await),
         imported: false,
         created_at: now(),
     };
@@ -124,7 +129,7 @@ pub async fn create(State(app): State<AppState>, _a: Authed, Json(req): Json<Cre
     let rt = app.runtime(&cfg.id).await;
     rt.set_status(ServerStatus::Installing);
     install::spawn_install(app.clone(), cfg.id.clone(), req);
-    Ok(Json(summary(&app, cfg).await))
+    Ok(summary(app, cfg).await)
 }
 
 pub async fn update(
@@ -133,13 +138,18 @@ pub async fn update(
     AxPath(id): AxPath<String>,
     Json(u): Json<UpdateServer>,
 ) -> AppResult<Json<ServerSummary>> {
+    Ok(Json(update_server(&app, &id, u).await?))
+}
+
+/// Server-Konfiguration ändern (nur gesetzte Felder; Web-API und MCP).
+pub async fn update_server(app: &AppState, id: &str, u: UpdateServer) -> AppResult<ServerSummary> {
     if let Some(n) = &u.name {
         if n.trim().is_empty() {
             return Err(AppError::bad("Name darf nicht leer sein"));
         }
     }
     let cfg = app
-        .update_server(&id, |c| {
+        .update_server(id, |c| {
             if let Some(v) = u.name {
                 c.name = v.trim().to_string();
             }
@@ -178,7 +188,7 @@ pub async fn update(
     if cfg.game == Game::Minecraft && Path::new(&cfg.dir).join("server.properties").exists() {
         let _ = process::sync_minecraft_properties(Path::new(&cfg.dir), &cfg);
     }
-    Ok(Json(summary(&app, cfg).await))
+    Ok(summary(app, cfg).await)
 }
 
 #[derive(Deserialize)]
@@ -188,9 +198,15 @@ pub struct DeleteQuery {
 }
 
 pub async fn delete(State(app): State<AppState>, _a: Authed, AxPath(id): AxPath<String>, Query(q): Query<DeleteQuery>) -> AppResult<Json<OkResp>> {
-    let (cfg, rt) = app.server(&id).await?;
+    delete_server(&app, &id, q.delete_files).await?;
+    Ok(Json(OkResp { ok: true }))
+}
+
+/// Server stoppen und aus dem Panel entfernen; Dateien nur auf Wunsch und nie bei importierten.
+pub async fn delete_server(app: &AppState, id: &str, delete_files: bool) -> AppResult<()> {
+    let (cfg, rt) = app.server(id).await?;
     if rt.status().is_online() {
-        rt.stop_and_wait(&app).await?;
+        rt.stop_and_wait(app).await?;
     }
     app.store
         .update(|s| {
@@ -198,12 +214,12 @@ pub async fn delete(State(app): State<AppState>, _a: Authed, AxPath(id): AxPath<
             s.automations.retain(|a| a.server_id != id);
         })
         .await?;
-    app.runtimes.write().await.remove(&id);
+    app.runtimes.write().await.remove(id);
     // Nur Ordner im Panel-Datenordner löschen, importierte nie.
-    if q.delete_files && !cfg.imported && Path::new(&cfg.dir).starts_with(app.config.servers_dir()) {
+    if delete_files && !cfg.imported && Path::new(&cfg.dir).starts_with(app.config.servers_dir()) {
         tokio::fs::remove_dir_all(&cfg.dir).await.ok();
     }
-    Ok(Json(OkResp { ok: true }))
+    Ok(())
 }
 
 pub async fn power(State(app): State<AppState>, _a: Authed, AxPath(id): AxPath<String>, Json(p): Json<PowerRequest>) -> AppResult<Json<OkResp>> {
@@ -320,21 +336,31 @@ pub struct PortQuery {
 }
 
 pub async fn check_port(State(app): State<AppState>, _a: Authed, Query(q): Query<PortQuery>) -> Json<PortCheck> {
+    Json(port_check(&app, q.port, q.game).await)
+}
+
+/// Ist der Port frei (kein Panel-Server, auf dem Host unbelegt)?
+pub async fn port_check(app: &AppState, port: u16, game: Option<Game>) -> PortCheck {
     let used_by = app
         .store
-        .read(|s| s.servers.iter().find(|c| c.port == q.port || c.rcon.as_ref().is_some_and(|r| r.port == q.port)).map(|c| c.name.clone()))
+        .read(|s| s.servers.iter().find(|c| c.port == port || c.rcon.as_ref().is_some_and(|r| r.port == port)).map(|c| c.name.clone()))
         .await;
     let free = used_by.is_none()
-        && match q.game {
-            Some(Game::Factorio) => util::udp_port_free(q.port),
-            _ => util::tcp_port_free(q.port),
+        && match game {
+            Some(Game::Factorio) => util::udp_port_free(port),
+            _ => util::tcp_port_free(port),
         };
-    Json(PortCheck { port: q.port, free, used_by })
+    PortCheck { port, free, used_by }
 }
 
 pub async fn system(State(app): State<AppState>, _a: Authed) -> Json<SystemInfo> {
+    Json(system_info(&app).await)
+}
+
+/// Host-Infos: CPU, RAM, Speicher, Java-Installationen.
+pub async fn system_info(app: &AppState) -> SystemInfo {
     // Java neu suchen (günstig) – so erscheinen nachinstallierte Versionen sofort.
-    let java = crate::java::redetect(&app).await;
+    let java = crate::java::redetect(app).await;
     let data_dir = app.config.data_dir.clone();
     let (cpu_count, cpu_usage, memory_total, memory_used) = {
         let mut sys = app.sys.lock().unwrap_or_else(|e| e.into_inner());
@@ -345,7 +371,7 @@ pub async fn system(State(app): State<AppState>, _a: Authed) -> Json<SystemInfo>
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let disk = disks.iter().filter(|d| data_dir.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len());
     let hostname = sysinfo::System::host_name().unwrap_or_else(|| "localhost".into());
-    Json(SystemInfo {
+    SystemInfo {
         panel_version: nrz_gp_common::PANEL_VERSION.into(),
         public_host: app.config.public_host.clone().unwrap_or_else(|| hostname.clone()),
         hostname,
@@ -359,5 +385,5 @@ pub async fn system(State(app): State<AppState>, _a: Authed) -> Json<SystemInfo>
         data_dir: data_dir.to_string_lossy().into(),
         java,
         import_roots: app.config.import_roots.iter().map(|p| p.to_string_lossy().into()).collect(),
-    })
+    }
 }

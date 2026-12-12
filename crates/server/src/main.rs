@@ -19,6 +19,7 @@ mod mcp;
 mod minecraft;
 mod process;
 mod rcon;
+mod remote;
 mod servers;
 mod state;
 mod store;
